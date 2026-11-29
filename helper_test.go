@@ -30,7 +30,7 @@ func TestProcessCopyDataWithoutRecoverHook(t *testing.T) {
 		}
 	}()
 	wc.processCopyData(keepalive)
-	if wc.lastLSN != 1 {
-		t.Fatalf("lastLSN = %v, want 1", wc.lastLSN)
+	if wc.GetLastLSN() != 1 {
+		t.Fatalf("lastLSN = %v, want 1", wc.GetLastLSN())
 	}
 }

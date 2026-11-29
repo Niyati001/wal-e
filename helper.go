@@ -36,7 +36,7 @@ func (wc *WALController) processCopyData(msgData []byte) *Wal {
 		case *pglogrepl.LogicalDecodingMessage:
 			return wc.processLogicalMessage(msg, xld)
 		}
-		wc.lastLSN = xld.ServerWALEnd
+		wc.lastLSN.Store(uint64(xld.ServerWALEnd))
 	case pglogrepl.PrimaryKeepaliveMessageByteID:
 		pkm, err := pglogrepl.ParsePrimaryKeepaliveMessage(msgData[1:])
 		if err != nil {
@@ -47,7 +47,7 @@ func (wc *WALController) processCopyData(msgData []byte) *Wal {
 			wc.lastEmptyBatchPkmSentTime = time.Now()
 			wc.SendStandbyStatusUpdate()
 		}
-		wc.lastLSN = pkm.ServerWALEnd
+		wc.lastLSN.Store(uint64(pkm.ServerWALEnd))
 	default:
 		// wc.logger.Fatalf("Unknown message type: %v", msgData[0])
 		panic(fmt.Errorf("Unknown message type: %v", msgData[0]))

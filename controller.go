@@ -107,6 +107,7 @@ func (wc *WALController) GetReplicationLag(replicaLagMetricFunc func(context.Con
 
 func (wc *WALController) Consume(wg *sync.WaitGroup) error {
 	defer wg.Done()
+	defer close(wc.logChan)
 	for {
 		select {
 		case <-wc.ctx.Done():
@@ -124,8 +125,8 @@ func (wc *WALController) Consume(wg *sync.WaitGroup) error {
 			}
 			rawLog := wc.NewLog(newCtx, rawMsg)
 			log := wc.processWalLog(rawLog)
-			if log != nil {
-				wc.logChan <- log
+			if log != nil && !wc.emit(log) {
+				return nil
 			}
 		}
 	}
@@ -136,7 +137,6 @@ func (wc *WALController) GetLogReceivceChannel() <-chan *Log {
 }
 
 func (wc *WALController) StopConsumer() {
-	close(wc.logChan)
 	wc.cancel()
 }
 
@@ -169,4 +169,14 @@ func (wc *WALController) processWalLog(log *Log) *Log {
 		fmt.Printf("Unknown message type, %+v\n", msg)
 	}
 	return log
+}
+
+// emit hands a log to the consumer; false means the controller was stopped first.
+func (wc *WALController) emit(l *Log) bool {
+	select {
+	case wc.logChan <- l:
+		return true
+	case <-wc.ctx.Done():
+		return false
+	}
 }

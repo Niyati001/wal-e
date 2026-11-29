@@ -66,7 +66,10 @@ func main() {
 		defer wg.Done()
 		for {
 			select {
-			case log := <-logChan:
+			case log, ok := <-logChan:
+				if !ok {
+					return
+				}
 				if log != nil && log.Wal != nil {
 					fmt.Printf("Received log: %+v\n", log.Wal.TableAction.Values)
 					for k, v := range log.Wal.TableAction.Values {

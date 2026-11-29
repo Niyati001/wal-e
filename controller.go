@@ -24,7 +24,7 @@ func (wc *WALController) NewLog(ctx context.Context, rawMsg pgproto3.BackendMess
 }
 
 func (wc *WALController) GetLastLSN() pglogrepl.LSN {
-	return wc.lastLSN
+	return pglogrepl.LSN(wc.lastLSN.Load())
 }
 
 func (wc *WALController) InitConsumer() error {
@@ -33,10 +33,11 @@ func (wc *WALController) InitConsumer() error {
 	if err != nil {
 		return err
 	}
-	wc.lastLSN, err = pglogrepl.ParseLSN(strLSN)
+	lsn, err := pglogrepl.ParseLSN(strLSN)
 	if err != nil {
 		return err
 	}
+	wc.lastLSN.Store(uint64(lsn))
 
 	wc.logChan = make(chan *Log, wc.config.MaxLogChanSize)
 
@@ -48,7 +49,7 @@ func (wc *WALController) InitConsumer() error {
 	if len(wc.config.ExtraPluginArgs) > 0 {
 		plugins = append(plugins, wc.config.ExtraPluginArgs...)
 	}
-	err = pglogrepl.StartReplication(wc.ctx, wc.replicationConn, wc.config.ReplicationSlot, wc.lastLSN, pglogrepl.StartReplicationOptions{
+	err = pglogrepl.StartReplication(wc.ctx, wc.replicationConn, wc.config.ReplicationSlot, wc.GetLastLSN(), pglogrepl.StartReplicationOptions{
 		PluginArgs: plugins,
 	})
 	if err != nil {
@@ -58,10 +59,11 @@ func (wc *WALController) InitConsumer() error {
 }
 
 func (wc *WALController) SendStandbyStatusUpdate() error {
+	lsn := wc.GetLastLSN()
 	err := pglogrepl.SendStandbyStatusUpdate(wc.ctx, wc.replicationConn, pglogrepl.StandbyStatusUpdate{
-		WALWritePosition: wc.lastLSN,
-		WALFlushPosition: wc.lastLSN,
-		WALApplyPosition: wc.lastLSN,
+		WALWritePosition: lsn,
+		WALFlushPosition: lsn,
+		WALApplyPosition: lsn,
 	})
 	if err != nil {
 		wc.ConsumerHealth.SetHealth(false)
@@ -99,7 +101,7 @@ func (wc *WALController) GetReplicationLag(replicaLagMetricFunc func(context.Con
 			if err != nil {
 				continue
 			}
-			var replicationLag = walWriteLSN - wc.lastLSN
+			var replicationLag = walWriteLSN - wc.GetLastLSN()
 			replicaLagMetricFunc(wc.ctx, int64(replicationLag))
 		}
 	}

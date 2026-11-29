@@ -2,6 +2,7 @@ package wal_e
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pglogrepl"
@@ -18,7 +19,7 @@ type WALController struct {
 	config                    *Config
 	masterDbConn              *pgx.Conn
 	replicationConn           *pgconn.PgConn
-	lastLSN                   pglogrepl.LSN
+	lastLSN                   atomic.Uint64
 	lastEmptyBatchPkmSentTime time.Time
 	handlers                  []Handler
 	ConsumerHealth            ConsumerHealth

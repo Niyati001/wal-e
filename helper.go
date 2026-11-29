@@ -54,10 +54,6 @@ func (wc *WALController) processCopyData(msgData []byte) *Wal {
 }
 
 func processOID(oid uint32, data []byte) (any, error) {
-	if len(data) == 0 {
-		return nil, nil
-	}
-
 	convertFunc, ok := OidMap[oid]
 	if !ok {
 		return string(data), nil
@@ -87,7 +83,7 @@ func (wc *WALController) processInsertMessage(msg *pglogrepl.InsertMessage, walD
 	}
 	for i := range len(relationColumns) {
 		oid := wc.relationCache[msg.RelationID].ColumnTypes[relationColumns[i]]
-		processedValue, err := processOID(oid, msg.Tuple.Columns[i].Data)
+		processedValue, err := decodeColumn(oid, msg.Tuple.Columns[i])
 		if err != nil {
 			fmt.Println(err)
 		}
@@ -109,7 +105,7 @@ func (wc *WALController) processUpdateMessage(msg *pglogrepl.UpdateMessage, walD
 	}
 	for i := range len(relationColumns) {
 		oid := wc.relationCache[msg.RelationID].ColumnTypes[relationColumns[i]]
-		processedValue, err := processOID(oid, msg.NewTuple.Columns[i].Data)
+		processedValue, err := decodeColumn(oid, msg.NewTuple.Columns[i])
 		if err != nil {
 			fmt.Println(err)
 		}
@@ -118,7 +114,7 @@ func (wc *WALController) processUpdateMessage(msg *pglogrepl.UpdateMessage, walD
 	if msg.OldTuple != nil {
 		for i := range len(relationColumns) {
 			oid := wc.relationCache[msg.RelationID].ColumnTypes[relationColumns[i]]
-			processedValue, err := processOID(oid, msg.OldTuple.Columns[i].Data)
+			processedValue, err := decodeColumn(oid, msg.OldTuple.Columns[i])
 			if err != nil {
 				fmt.Println(err)
 			}
@@ -141,7 +137,7 @@ func (wc *WALController) processDeleteMessage(msg *pglogrepl.DeleteMessage, walD
 	}
 	for i := range len(relationColumns) {
 		oid := wc.relationCache[msg.RelationID].ColumnTypes[relationColumns[i]]
-		processedValue, err := processOID(oid, msg.OldTuple.Columns[i].Data)
+		processedValue, err := decodeColumn(oid, msg.OldTuple.Columns[i])
 		if err != nil {
 			fmt.Println(err)
 		}
@@ -149,7 +145,7 @@ func (wc *WALController) processDeleteMessage(msg *pglogrepl.DeleteMessage, walD
 	}
 	for i := range len(relationColumns) {
 		oid := wc.relationCache[msg.RelationID].ColumnTypes[relationColumns[i]]
-		processedValue, err := processOID(oid, msg.OldTuple.Columns[i].Data)
+		processedValue, err := decodeColumn(oid, msg.OldTuple.Columns[i])
 		if err != nil {
 			fmt.Println(err)
 		}
@@ -172,4 +168,16 @@ func (wc *WALController) processLogicalMessage(msg *pglogrepl.LogicalDecodingMes
 		LogicalMessage: logicalMessage,
 		LSN:            walData.ServerWALEnd,
 	}
+}
+
+// decodeColumn converts one pgoutput tuple column. A NULL column ('n') is nil,
+// but a non-NULL column with zero-length data (e.g. an empty string) is decoded
+// normally so it is not confused with NULL.
+// Unchanged TOAST columns ('u') are still reported as nil; see issue #3.
+func decodeColumn(oid uint32, col *pglogrepl.TupleDataColumn) (any, error) {
+	switch col.DataType {
+	case 'n', 'u':
+		return nil, nil
+	}
+	return processOID(oid, col.Data)
 }

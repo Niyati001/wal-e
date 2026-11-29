@@ -8,7 +8,9 @@ import (
 )
 
 func (wc *WALController) processCopyData(msgData []byte) *Wal {
-	defer wc.RecoverFromPanic()
+	if wc.RecoverFromPanic != nil {
+		defer wc.RecoverFromPanic()()
+	}
 	// Parse the message
 	switch msgData[0] {
 	case pglogrepl.XLogDataByteID:
